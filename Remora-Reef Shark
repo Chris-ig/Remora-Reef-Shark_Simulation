@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Remora–Reef Shark Relationship Simulation</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f4f7fb;
+    }
+    h1 {
+      margin-bottom: 0.2em;
+    }
+    .controls, .status, .chart-container, .log-container {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .controls label {
+      display: block;
+      margin: 6px 0 2px;
+      font-size: 0.9em;
+    }
+    .controls input[type="number"],
+    .controls input[type="range"] {
+      width: 100%;
+    }
+    .controls-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px 24px;
+      align-items: center;
+    }
+    button {
+      margin-right: 8px;
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.9em;
+    }
+    button#startBtn { background: #2e7d32; color: #fff; }
+    button#stopBtn { background: #c62828; color: #fff; }
+    button#resetBtn { background: #1565c0; color: #fff; }
+    button#exportBtn { background: #6a1b9a; color: #fff; }
+    .status span {
+      display: inline-block;
+      margin-right: 16px;
+      font-size: 0.9em;
+    }
+    .chart-container {
+      height: 260px;
+      position: relative;
+    }
+    #chart {
+      width: 100%;
+      height: 100%;
+      background: #fafafa;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .legend {
+      font-size: 0.8em;
+      margin-top: 4px;
+    }
+    .legend span {
+      margin-right: 12px;
+    }
+    .legend-color {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      margin-right: 4px;
+      border-radius: 2px;
+    }
+    .log-container {
+      max-height: 180px;
+      overflow-y: auto;
+      font-size: 0.8em;
+      background: #fcfcff;
+    }
+    .log-entry {
+      border-bottom: 1px solid #eee;
+      padding: 2px 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Remora–Reef Shark Relationship Simulation</h1>
+  <p style="max-width: 700px; font-size: 0.9em;">
+    This simulation models a simplified commensal relationship between remoras and reef sharks.
+    Remoras benefit from attaching to sharks (better feeding, protection), while sharks are
+    largely unaffected. Randomness is included so each run is slightly different.
+  </p>
+
+  <div class="controls">
+    <h2 style="margin-top:0;">Controls</h2>
+    <div class="controls-row">
+      <div>
+        <label for="initialSharks">Initial reef sharks</label>
+        <input type="number" id="initialSharks" min="1" max="500" value="20" />
+      </div>
+      <div>
+        <label for="initialRemoras">Initial remoras</label>
+        <input type="number" id="initialRemoras" min="1" max="1000" value="80" />
+      </div>
+      <div>
+        <label for="attachRate">Attachment rate (remoras → sharks)</label>
+        <input type="range" id="attachRate" min="0" max="1" step="0.01" value="0.35" />
+        <span id="attachRateVal">0.35</span>
+      </div>
+      <div>
+        <label for="detachRate">Detachment rate (remoras leaving sharks)</label>
+        <input type="range" id="detachRate" min="0" max="1" step="0.01" value="0.15" />
+        <span id="detachRateVal">0.15</span>
+      </div>
+      <div>
+        <label for="remoraBaseBirth">Remora base birth rate (free)</label>
+        <input type="range" id="remoraBaseBirth" min="0" max="0.5" step="0.01" value="0.10" />
+        <span id="remoraBaseBirthVal">0.10</span>
+      </div>
+      <div>
+        <label for="remoraAttachedBonus">Remora birth bonus when attached</label>
+        <input type="range" id="remoraAttachedBonus" min="0" max="0.8" step="0.01" value="0.25" />
+        <span id="remoraAttachedBonusVal">0.25</span>
+      </div>
+      <div>
+        <label for="sharkMortality">Shark mortality rate</label>
+        <input type="range" id="sharkMortality" min="0" max="0.2" step="0.005" value="0.03" />
+        <span id="sharkMortalityVal">0.03</span>
+      </div>
+      <div>
+        <label for="foodLevel">Environmental food level (0–1)</label>
+        <input type="range" id="foodLevel" min="0" max="1" step="0.05" value="0.7" />
+        <span id="foodLevelVal">0.70</span>
+      </div>
+      <div>
+        <label for="timeStepMs">Time step (ms per tick)</label>
+        <input type="number" id="timeStepMs" min="50" max="2000" value="250" />
+      </div>
+    </div>
+    <div style="margin-top:10px;">
+      <button id="startBtn">Start</button>
+      <button id="stopBtn" disabled>Stop</button>
+      <button id="resetBtn">Reset</button>
+      <button id="exportBtn">Export CSV</button>
+    </div>
+  </div>
+
+  <div class="status">
+    <span><strong>Time step:</strong> <span id="timeStepDisplay">0</span></span>
+    <span><strong>Sharks:</strong> <span id="sharkCountDisplay">0</span></span>
+    <span><strong>Remoras (free):</strong> <span id="remoraFreeDisplay">0</span></span>
+    <span><strong>Remoras (attached):</strong> <span id="remoraAttachedDisplay">0</span></span>
+  </div>
+
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+    <div class="legend">
+      <span><span class="legend-color" style="background:#1565c0;"></span>Sharks</span>
+      <span><span class="legend-color" style="background:#2e7d32;"></span>Remoras (free)</span>
+      <span><span class="legend-color" style="background:#f9a825;"></span>Remoras (attached)</span>
+    </div>
+  </div>
+
+  <div class="log-container" id="log">
+    <!-- log entries -->
+  </div>
+
+  <script>
+    // --- Simulation state ---
+    let t = 0;
+    let sharks = 20;
+    let remorasFree = 80;
+    let remorasAttached = 0;
+
+    let running = false;
+    let timerId = null;
+    let dataHistory = []; // {t, sharks, remorasFree, remorasAttached}
+
+    const chartCanvas = document.getElementById('chart');
+    const ctx = chartCanvas.getContext('2d');
+
+    function resizeCanvas() {
+      chartCanvas.width = chartCanvas.clientWidth;
+      chartCanvas.height = chartCanvas.clientHeight;
+      drawChart();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // --- UI elements ---
+    const initialSharksInput = document.getElementById('initialSharks');
+    const initialRemorasInput = document.getElementById('initialRemoras');
+    const attachRateInput = document.getElementById('attachRate');
+    const detachRateInput = document.getElementById('detachRate');
+    const remoraBaseBirthInput = document.getElementById('remoraBaseBirth');
+    const remoraAttachedBonusInput = document.getElementById('remoraAttachedBonus');
+    const sharkMortalityInput = document.getElementById('sharkMortality');
+    const foodLevelInput = document.getElementById('foodLevel');
+    const timeStepMsInput = document.getElementById('timeStepMs');
+
+    const attachRateVal = document.getElementById('attachRateVal');
+    const detachRateVal = document.getElementById('detachRateVal');
+    const remoraBaseBirthVal = document.getElementById('remoraBaseBirthVal');
+    const remoraAttachedBonusVal = document.getElementById('remoraAttachedBonusVal');
+    const sharkMortalityVal = document.getElementById('sharkMortalityVal');
+    const foodLevelVal = document.getElementById('foodLevelVal');
+
+    const timeStepDisplay = document.getElementById('timeStepDisplay');
+    const sharkCountDisplay = document.getElementById('sharkCountDisplay');
+    const remoraFreeDisplay = document.getElementById('remoraFreeDisplay');
+    const remoraAttachedDisplay = document.getElementById('remoraAttachedDisplay');
+    const logDiv = document.getElementById('log');
+
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const exportBtn = document.getElementById('exportBtn');
+
+    // --- Helper: update label values ---
+    function bindRangeLabel(input, label) {
+      input.addEventListener('input', () => {
+        label.textContent = Number(input.value).toFixed(2);
+      });
+    }
+    bindRangeLabel(attachRateInput, attachRateVal);
+    bindRangeLabel(detachRateInput, detachRateVal);
+    bindRangeLabel(remoraBaseBirthInput, remoraBaseBirthVal);
+    bindRangeLabel(remoraAttachedBonusInput, remoraAttachedBonusVal);
+    bindRangeLabel(sharkMortalityInput, sharkMortalityVal);
+    bindRangeLabel(foodLevelInput, foodLevelVal);
+
+    // --- Simulation core ---
+    function stepSimulation() {
+      // Read parameters
+      const attachRate = parseFloat(attachRateInput.value);
+      const detachRate = parseFloat(detachRateInput.value);
+      const remoraBaseBirth = parseFloat(remoraBaseBirthInput.value);
+      const remoraAttachedBonus = parseFloat(remoraAttachedBonusInput.value);
+      const sharkMortality = parseFloat(sharkMortalityInput.value);
+      const foodLevel = parseFloat(foodLevelInput.value);
+
+      // Random environmental fluctuation
+      const envNoise = (Math.random() - 0.5) * 0.2; // ±0.1
+      const effectiveFood = Math.max(0, Math.min(1, foodLevel + envNoise));
+
+      // Sharks: mortality + small recruitment influenced by food
+      const sharkDeaths = binomial(sharks, sharkMortality * (0.8 + 0.4 * Math.random()));
+      const sharkBirths = poisson(0.2 * effectiveFood * sharks);
+      sharks = Math.max(0, sharks - sharkDeaths + sharkBirths);
+
+      // Remoras attaching to sharks
+      const potentialAttach = remorasFree;
+      const maxAttachSlots = Math.max(0, sharks * 5 - remorasAttached); // assume up to 5 remoras per shark
+      const attachProb = attachRate * (0.5 + effectiveFood * 0.5);
+      const attachCount = Math.min(maxAttachSlots, binomial(potentialAttach, attachProb));
+
+      remorasFree -= attachCount;
+      remorasAttached += attachCount;
+
+      // Remoras detaching
+      const detachCount = binomial(remorasAttached, detachRate * (0.7 + 0.6 * (1 - effectiveFood)));
+      remorasAttached = Math.max(0, remorasAttached - detachCount);
+      remorasFree += detachCount;
+
+      // Remora reproduction: attached remoras get a bonus
+      const freeBirthRate = remoraBaseBirth * (0.5 + effectiveFood * 0.5);
+      const attachedBirthRate = (remoraBaseBirth + remoraAttachedBonus) * (0.5 + effectiveFood * 0.5);
+
+      const freeBirths = poisson(freeBirthRate * remorasFree);
+      const attachedBirths = poisson(attachedBirthRate * remorasAttached);
+
+      // Remora mortality (mild, but higher if food is low)
+      const remoraMortalityBase = 0.05 + (1 - effectiveFood) * 0.15;
+      const freeDeaths = binomial(remorasFree, remoraMortalityBase * (0.8 + 0.4 * Math.random()));
+      const attachedDeaths = binomial(remorasAttached, remoraMortalityBase * 0.6 * (0.8 + 0.4 * Math.random()));
+
+      remorasFree = Math.max(0, remorasFree + freeBirths - freeDeaths);
+      remorasAttached = Math.max(0, remorasAttached + attachedBirths - attachedDeaths);
+
+      // Time and record
+      t += 1;
+      dataHistory.push({
+        t,
+        sharks,
+        remorasFree,
+        remorasAttached
+      });
+
+      updateStatus();
+      drawChart();
+      logStep(effectiveFood, sharkDeaths, sharkBirths, freeBirths + attachedBirths);
+    }
+
+    // --- Random helpers (simple stochastic processes) ---
+    function binomial(n, p) {
+      n = Math.max(0, Math.floor(n));
+      p = Math.max(0, Math.min(1, p));
+      let count = 0;
+      for (let i = 0; i < n; i++) {
+        if (Math.random() < p) count++;
+      }
+      return count;
+    }
+
+    function poisson(lambda) {
+      if (lambda <= 0) return 0;
+      let L = Math.exp(-lambda);
+      let k = 0;
+      let p = 1;
+      do {
+        k++;
+        p *= Math.random();
+      } while (p > L);
+      return k - 1;
+    }
+
+    // --- UI updates ---
+    function updateStatus() {
+      timeStepDisplay.textContent = t;
+      sharkCountDisplay.textContent = sharks;
+      remoraFreeDisplay.textContent = remorasFree;
+      remoraAttachedDisplay.textContent = remorasAttached;
+    }
+
+    function logStep(effectiveFood, sharkDeaths, sharkBirths, remoraBirthsTotal) {
+      if (t % 10 !== 0) return; // log every 10 steps to keep it readable
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+      div.textContent =
+        `t=${t} | food≈${effectiveFood.toFixed(2)} | sharks=${sharks} (Δ=${sharkBirths - sharkDeaths})` +
+        ` | remoras free=${remorasFree}, attached=${remorasAttached}, births≈${remoraBirthsTotal}`;
+      logDiv.prepend(div);
+    }
+
+    // --- Chart drawing ---
+    function drawChart() {
+      const w = chartCanvas.width;
+      const h = chartCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (dataHistory.length < 2) {
+        ctx.fillStyle = '#777';
+        ctx.font = '12px Arial';
+        ctx.fillText('Run the simulation to see population dynamics.', 10, 20);
+        return;
+      }
+
+      const maxT = dataHistory[dataHistory.length - 1].t;
+      let maxVal = 1;
+      dataHistory.forEach(d => {
+        maxVal = Math.max(maxVal, d.sharks, d.remorasFree, d.remorasAttached);
+      });
+
+      const padding = 30;
+      const plotW = w - padding * 2;
+      const plotH = h - padding * 2;
+
+      // Axes
+      ctx.strokeStyle = '#ccc';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding, padding);
+      ctx.lineTo(padding, padding + plotH);
+      ctx.lineTo(padding + plotW, padding + plotH);
+      ctx.stroke();
+
+      // Helper to map data to canvas
+      function xScale(time) {
+        return padding + (time / maxT) * plotW;
+      }
+      function yScale(val) {
+        return padding + plotH - (val / maxVal) * plotH;
+      }
+
+      function drawSeries(color, accessor) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        dataHistory.forEach((d, i) => {
+          const x = xScale(d.t);
+          const y = yScale(accessor(d));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      drawSeries('#1565c0', d => d.sharks);
+      drawSeries('#2e7d32', d => d.remorasFree);
+      drawSeries('#f9a825', d => d.remorasAttached);
+    }
+
+    // --- Control handlers ---
+    function startSimulation() {
+      if (running) return;
+      running = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+
+      const stepMs = Math.max(50, Math.min(2000, parseInt(timeStepMsInput.value) || 250));
+      timerId = setInterval(stepSimulation, stepMs);
+    }
+
+    function stopSimulation() {
+      running = false;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    }
+
+    function resetSimulation() {
+      stopSimulation();
+      t = 0;
+      sharks = Math.max(1, parseInt(initialSharksInput.value) || 20);
+      remorasFree = Math.max(1, parseInt(initialRemorasInput.value) || 80);
+      remorasAttached = 0;
+      dataHistory = [{
+        t,
+        sharks,
+        remorasFree,
+        remorasAttached
+      }];
+      logDiv.innerHTML = '';
+      updateStatus();
+      drawChart();
+    }
+
+    function exportCSV() {
+      if (dataHistory.length === 0) {
+        alert('No data to export yet. Run the simulation first.');
+        return;
+      }
+      let csv = 'time_step,sharks,remoras_free,remoras_attached\n';
+      dataHistory.forEach(d => {
+        csv += `${d.t},${d.sharks},${d.remorasFree},${d.remorasAttached}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      a.download = `remora_shark_sim_${timestamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    startBtn.addEventListener('click', startSimulation);
+    stopBtn.addEventListener('click', stopSimulation);
+    resetBtn.addEventListener('click', resetSimulation);
+    exportBtn.addEventListener('click', exportCSV);
+
+    // Initialize
+    resetSimulation();
+  </script>
+</body>
+</html>
